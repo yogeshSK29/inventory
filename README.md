@@ -102,8 +102,6 @@ Database file: `./data/stockify.db` (auto-created on startup, persists across re
 
 On first startup (when the `users` table is empty), `DataInitializer` safely creates a default administrator account:
 
-- **Username**: `admin`
-- **Password**: `Admin@123`
 
 > You can override these defaults before first run using environment variables: `STOCKIFY_ADMIN_USERNAME`, `STOCKIFY_ADMIN_PASSWORD`, `STOCKIFY_ADMIN_EMAIL`, and `STOCKIFY_ADMIN_FULLNAME`.
 > Please change the default password after your first login from **My Profile**.
