@@ -45,8 +45,9 @@ class StockifyIntegrationTest {
                 .andExpect(jsonPath("$.status").value("UP"))
                 .andExpect(jsonPath("$.database").value("UP"));
 
-        // 1. Admin login
+        // 1. Admin login (both username and email work)
         MockHttpSession adminSession = loginAs("admin", "Admin@123");
+        loginAs("admin@stockify.local", "Admin@123");
 
         // 2. Create Category
         MvcResult catRes = mockMvc.perform(post("/api/categories")

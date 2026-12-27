@@ -16,11 +16,12 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Component
 public class DataInitializer implements ApplicationRunner {
@@ -48,6 +49,9 @@ public class DataInitializer implements ApplicationRunner {
     @Value("${stockify.init.seed-sample-data:true}")
     private boolean seedSampleData;
 
+    @Value("${stockify.init.admin.reset:false}")
+    private boolean resetAdminOnStartup;
+
     public DataInitializer(UserRepository userRepository,
                            AppSettingsRepository appSettingsRepository,
                            CategoryRepository categoryRepository,
@@ -61,7 +65,6 @@ public class DataInitializer implements ApplicationRunner {
     }
 
     @Override
-    @Transactional
     public void run(ApplicationArguments args) {
         try {
             if (appSettingsRepository.count() == 0) {
@@ -74,37 +77,73 @@ public class DataInitializer implements ApplicationRunner {
                 appSettingsRepository.save(settings);
                 log.info("Initialized default application settings.");
             }
-
-            if (adminUsername != null && !adminUsername.isBlank()) {
-                String trimmedUsername = adminUsername.trim();
-                String trimmedEmail = (adminEmail != null && !adminEmail.isBlank())
-                        ? adminEmail.trim() : "admin@stockify.local";
-
-                boolean existsByUsername = userRepository.findByUsernameIgnoreCase(trimmedUsername).isPresent();
-                boolean existsByEmail = userRepository.findByEmailIgnoreCase(trimmedEmail).isPresent();
-
-                if (!existsByUsername && !existsByEmail) {
-                    if (adminPassword == null || adminPassword.isBlank()) {
-                        log.warn("Admin user '{}' does not exist and STOCKIFY_ADMIN_PASSWORD is empty; skipping admin creation.", trimmedUsername);
-                    } else {
-                        User admin = new User();
-                        admin.setUsername(trimmedUsername);
-                        admin.setFullName(adminFullName != null && !adminFullName.isBlank() ? adminFullName.trim() : "System Administrator");
-                        admin.setEmail(trimmedEmail);
-                        admin.setPasswordHash(passwordEncoder.encode(adminPassword));
-                        admin.setRole(Role.ADMIN);
-                        admin.setActive(true);
-                        userRepository.save(admin);
-                        log.info("Initialized default admin account with username '{}'.", admin.getUsername());
-                    }
-                }
-            }
-
-            if (seedSampleData) {
-                seedDemoCategoriesAndProducts();
-            }
         } catch (Exception ex) {
-            log.error("Startup data initialization failed (application will continue so /api/health can report status): {}", ex.getMessage());
+            log.warn("Skipped default settings initialization (may already exist): {}", ex.getMessage());
+        }
+
+        try {
+            initializeOrSyncAdmin();
+        } catch (Exception ex) {
+            log.warn("Skipped admin initialization (may already exist from concurrent startup): {}", ex.getMessage());
+        }
+
+        if (seedSampleData) {
+            try {
+                seedDemoCategoriesAndProducts();
+            } catch (Exception ex) {
+                log.warn("Skipped sample data seeding: {}", ex.getMessage());
+            }
+        }
+    }
+
+    private void initializeOrSyncAdmin() {
+        if (adminUsername == null || adminUsername.isBlank()) {
+            return;
+        }
+        String trimmedUsername = adminUsername.trim();
+        String trimmedEmail = (adminEmail != null && !adminEmail.isBlank())
+                ? adminEmail.trim() : "admin@stockify.local";
+        String trimmedFullName = (adminFullName != null && !adminFullName.isBlank())
+                ? adminFullName.trim() : "System Administrator";
+
+        Optional<User> existing = userRepository.findByUsernameIgnoreCase(trimmedUsername)
+                .or(() -> userRepository.findByEmailIgnoreCase(trimmedEmail));
+
+        if (existing.isEmpty() && resetAdminOnStartup) {
+            List<User> admins = userRepository.findByRoleOrderByCreatedAtDesc(Role.ADMIN);
+            if (!admins.isEmpty()) {
+                existing = Optional.of(admins.get(0));
+            }
+        }
+
+        if (existing.isEmpty()) {
+            if (adminPassword == null || adminPassword.isBlank()) {
+                log.warn("Admin user does not exist and STOCKIFY_ADMIN_PASSWORD is empty; skipping admin creation.");
+                return;
+            }
+            User admin = new User();
+            admin.setUsername(trimmedUsername);
+            admin.setFullName(trimmedFullName);
+            admin.setEmail(trimmedEmail);
+            admin.setPasswordHash(passwordEncoder.encode(adminPassword));
+            admin.setRole(Role.ADMIN);
+            admin.setActive(true);
+            userRepository.save(admin);
+            log.info("Initialized default admin account.");
+        } else if (resetAdminOnStartup) {
+            if (adminPassword == null || adminPassword.isBlank()) {
+                log.warn("STOCKIFY_ADMIN_RESET is enabled, but STOCKIFY_ADMIN_PASSWORD is empty; skipping admin reset.");
+                return;
+            }
+            User admin = existing.get();
+            admin.setUsername(trimmedUsername);
+            admin.setEmail(trimmedEmail);
+            admin.setFullName(trimmedFullName);
+            admin.setPasswordHash(passwordEncoder.encode(adminPassword));
+            admin.setRole(Role.ADMIN);
+            admin.setActive(true);
+            userRepository.save(admin);
+            log.info("Synchronized existing admin account credentials from environment configuration.");
         }
     }
 
