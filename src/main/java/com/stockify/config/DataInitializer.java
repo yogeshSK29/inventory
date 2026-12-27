@@ -74,16 +74,21 @@ public class DataInitializer implements ApplicationRunner {
             log.info("Initialized default application settings.");
         }
 
-        if (userRepository.count() == 0) {
-            User admin = new User();
-            admin.setUsername(adminUsername);
-            admin.setFullName(adminFullName);
-            admin.setEmail(adminEmail);
-            admin.setPasswordHash(passwordEncoder.encode(adminPassword));
-            admin.setRole(Role.ADMIN);
-            admin.setActive(true);
-            userRepository.save(admin);
-            log.info("Initialized default admin account with username '{}'.", adminUsername);
+        if (adminUsername != null && !adminUsername.isBlank()
+                && userRepository.findByUsernameIgnoreCase(adminUsername.trim()).isEmpty()) {
+            if (adminPassword == null || adminPassword.isBlank()) {
+                log.warn("Admin user '{}' does not exist and STOCKIFY_ADMIN_PASSWORD is empty; skipping admin creation.", adminUsername);
+            } else {
+                User admin = new User();
+                admin.setUsername(adminUsername.trim());
+                admin.setFullName(adminFullName != null && !adminFullName.isBlank() ? adminFullName.trim() : "System Administrator");
+                admin.setEmail(adminEmail != null && !adminEmail.isBlank() ? adminEmail.trim() : "admin@stockify.local");
+                admin.setPasswordHash(passwordEncoder.encode(adminPassword));
+                admin.setRole(Role.ADMIN);
+                admin.setActive(true);
+                userRepository.save(admin);
+                log.info("Initialized default admin account with username '{}'.", admin.getUsername());
+            }
         }
 
         if (seedSampleData) {

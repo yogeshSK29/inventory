@@ -29,13 +29,16 @@ Stockify.api = {
         let data = null;
         const text = await res.text();
         if (text) {
-            try { data = JSON.parse(text); } catch { data = text; }
+            try { data = JSON.parse(text); } catch { data = null; }
         }
         if (!res.ok) {
-            const msg = (data && data.message) ? data.message : `Request failed (${res.status})`;
+            const fallbackMsg = res.status >= 500
+                ? `Server error (${res.status}): Backend service is unavailable. Please try again shortly.`
+                : `Request failed (${res.status})`;
+            const msg = (data && data.message) ? data.message : fallbackMsg;
             throw new Error(msg);
         }
-        return data;
+        return data !== null ? data : text;
     },
     get(url) { return this.request(url, { method: 'GET' }); },
     post(url, body) {

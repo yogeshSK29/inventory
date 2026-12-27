@@ -39,6 +39,12 @@ class StockifyIntegrationTest {
 
     @Test
     void fullEndToEndWorkflowTest() throws Exception {
+        // 0. Health check confirms backend & database connectivity
+        mockMvc.perform(get("/api/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.database").value("UP"));
+
         // 1. Admin login
         MockHttpSession adminSession = loginAs("admin", "Admin@123");
 

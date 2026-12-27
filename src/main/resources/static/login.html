@@ -149,12 +149,23 @@
                     const res = await fetch('/api/auth/login', {
                         method: 'POST',
                         credentials: 'same-origin',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
                         body: JSON.stringify({ username, password })
                     });
-                    const data = await res.json();
+                    const rawText = await res.text();
+                    let data = null;
+                    if (rawText) {
+                        try {
+                            data = JSON.parse(rawText);
+                        } catch {
+                            data = null;
+                        }
+                    }
                     if (!res.ok) {
-                        throw new Error(data.message || 'Invalid username or password.');
+                        const fallbackMsg = res.status >= 500
+                            ? `Server error (${res.status}): Backend service is unavailable or failed to connect to the database. Check /api/health and deployment logs.`
+                            : `Sign in failed (${res.status}). Please check your credentials.`;
+                        throw new Error((data && data.message) ? data.message : fallbackMsg);
                     }
                     window.location.replace('/index.html');
                 } catch (err) {
