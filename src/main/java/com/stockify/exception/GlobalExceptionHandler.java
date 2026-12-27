@@ -1,5 +1,6 @@
 package com.stockify.exception;
 
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -43,6 +44,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<Map<String, Object>> handleAccessDenied(AccessDeniedException ex) {
         return buildError(HttpStatus.FORBIDDEN, "You do not have permission to perform this action.", null);
+    }
+
+    @ExceptionHandler(DataAccessException.class)
+    public ResponseEntity<Map<String, Object>> handleDatabaseError(DataAccessException ex) {
+        return buildError(HttpStatus.SERVICE_UNAVAILABLE,
+                "Database connection is temporarily unavailable. Please verify /api/health and database settings.", null);
     }
 
     @ExceptionHandler(Exception.class)

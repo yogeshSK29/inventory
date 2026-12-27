@@ -63,36 +63,48 @@ public class DataInitializer implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (appSettingsRepository.count() == 0) {
-            AppSettings settings = new AppSettings();
-            settings.setBusinessName("Stockify Retail");
-            settings.setContactEmail("support@stockify.local");
-            settings.setContactPhone("+91 98765 43210");
-            settings.setAddress("123 Market Street, Retail Hub");
-            settings.setCurrencySymbol("₹");
-            appSettingsRepository.save(settings);
-            log.info("Initialized default application settings.");
-        }
-
-        if (adminUsername != null && !adminUsername.isBlank()
-                && userRepository.findByUsernameIgnoreCase(adminUsername.trim()).isEmpty()) {
-            if (adminPassword == null || adminPassword.isBlank()) {
-                log.warn("Admin user '{}' does not exist and STOCKIFY_ADMIN_PASSWORD is empty; skipping admin creation.", adminUsername);
-            } else {
-                User admin = new User();
-                admin.setUsername(adminUsername.trim());
-                admin.setFullName(adminFullName != null && !adminFullName.isBlank() ? adminFullName.trim() : "System Administrator");
-                admin.setEmail(adminEmail != null && !adminEmail.isBlank() ? adminEmail.trim() : "admin@stockify.local");
-                admin.setPasswordHash(passwordEncoder.encode(adminPassword));
-                admin.setRole(Role.ADMIN);
-                admin.setActive(true);
-                userRepository.save(admin);
-                log.info("Initialized default admin account with username '{}'.", admin.getUsername());
+        try {
+            if (appSettingsRepository.count() == 0) {
+                AppSettings settings = new AppSettings();
+                settings.setBusinessName("Stockify Retail");
+                settings.setContactEmail("support@stockify.local");
+                settings.setContactPhone("+91 98765 43210");
+                settings.setAddress("123 Market Street, Retail Hub");
+                settings.setCurrencySymbol("₹");
+                appSettingsRepository.save(settings);
+                log.info("Initialized default application settings.");
             }
-        }
 
-        if (seedSampleData) {
-            seedDemoCategoriesAndProducts();
+            if (adminUsername != null && !adminUsername.isBlank()) {
+                String trimmedUsername = adminUsername.trim();
+                String trimmedEmail = (adminEmail != null && !adminEmail.isBlank())
+                        ? adminEmail.trim() : "admin@stockify.local";
+
+                boolean existsByUsername = userRepository.findByUsernameIgnoreCase(trimmedUsername).isPresent();
+                boolean existsByEmail = userRepository.findByEmailIgnoreCase(trimmedEmail).isPresent();
+
+                if (!existsByUsername && !existsByEmail) {
+                    if (adminPassword == null || adminPassword.isBlank()) {
+                        log.warn("Admin user '{}' does not exist and STOCKIFY_ADMIN_PASSWORD is empty; skipping admin creation.", trimmedUsername);
+                    } else {
+                        User admin = new User();
+                        admin.setUsername(trimmedUsername);
+                        admin.setFullName(adminFullName != null && !adminFullName.isBlank() ? adminFullName.trim() : "System Administrator");
+                        admin.setEmail(trimmedEmail);
+                        admin.setPasswordHash(passwordEncoder.encode(adminPassword));
+                        admin.setRole(Role.ADMIN);
+                        admin.setActive(true);
+                        userRepository.save(admin);
+                        log.info("Initialized default admin account with username '{}'.", admin.getUsername());
+                    }
+                }
+            }
+
+            if (seedSampleData) {
+                seedDemoCategoriesAndProducts();
+            }
+        } catch (Exception ex) {
+            log.error("Startup data initialization failed (application will continue so /api/health can report status): {}", ex.getMessage());
         }
     }
 

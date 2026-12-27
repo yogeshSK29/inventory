@@ -41,6 +41,21 @@ class PostgresUrlEnvironmentPostProcessorTest {
     }
 
     @Test
+    void handlesSpecialCharactersInSupabasePasswordAndJdbcUserInfo() {
+        MockEnvironment env = new MockEnvironment();
+        env.getPropertySources().addFirst(new MapPropertySource("test", Map.of(
+                "spring.datasource.url", "postgresql://postgres.mumbai:P@ss#Word1@aws-0-ap-south-1.pooler.supabase.com:5432/postgres"
+        )));
+
+        processor.postProcessEnvironment(env, new SpringApplication());
+
+        assertThat(env.getProperty("spring.datasource.url"))
+                .isEqualTo("jdbc:postgresql://aws-0-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require&prepareThreshold=0");
+        assertThat(env.getProperty("spring.datasource.username")).isEqualTo("postgres.mumbai");
+        assertThat(env.getProperty("spring.datasource.password")).isEqualTo("P@ss#Word1");
+    }
+
+    @Test
     void leavesSqliteUrlUntouched() {
         MockEnvironment env = new MockEnvironment();
         String sqlite = "jdbc:sqlite:./data/stockify.db?journal_mode=WAL&busy_timeout=5000&foreign_keys=ON";
