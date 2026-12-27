@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stockify — Smart Retail Inventory Management</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+    <div class="arctic-bg-orbs" aria-hidden="true">
+        <div class="arctic-orb arctic-orb-1"></div>
+        <div class="arctic-orb arctic-orb-2"></div>
+    </div>
+    <div id="app-loader" style="min-height:100vh;display:flex;align-items:center;justify-content:center;gap:12px;color:#71839B;font-weight:600;position:relative;z-index:1;">
+        <div class="brand-icon"><i data-lucide="boxes" class="icon-md"></i></div>
+        <span>Loading Stockify...</span>
+    </div>
+
+    <div id="app-shell" class="app-layout hidden">
+        <div id="sidebar-overlay" class="sidebar-overlay"></div>
+
+        <!-- Dark Navy-Indigo Collapsible Sidebar -->
+        <aside id="sidebar" class="sidebar">
+            <div class="sidebar-header">
+                <a href="#dashboard" class="sidebar-brand" data-route="dashboard">
+                    <div class="brand-icon">
+                        <i data-lucide="boxes" class="icon-md"></i>
+                    </div>
+                    <div class="brand-text-wrap">
+                        <div class="brand-name" id="sidebar-business-name">Stockify</div>
+                        <div class="brand-tag">Inventory Suite</div>
+                    </div>
+                </a>
+                <button id="sidebar-collapse-btn" class="sidebar-collapse-btn" title="Collapse sidebar" aria-label="Collapse sidebar">
+                    <i data-lucide="panel-left-close" class="icon-xs"></i>
+                </button>
+                <button id="sidebar-close-btn" class="btn btn-ghost btn-sm mobile-menu-btn" style="color:#fff;border-color:rgba(255,255,255,0.15);background:transparent;" aria-label="Close menu">
+                    <i data-lucide="x" class="icon-md"></i>
+                </button>
+            </div>
+
+            <nav class="sidebar-nav" id="sidebar-nav">
+                <div id="nav-active-indicator" class="nav-active-indicator"></div>
+
+                <div class="nav-section-label">Overview</div>
+                <button class="nav-item active" data-route="dashboard" title="Dashboard">
+                    <i data-lucide="layout-dashboard" class="icon-sm"></i>
+                    <span>Dashboard</span>
+                </button>
+                <button class="nav-item" data-route="pos" title="Sales / POS">
+                    <i data-lucide="shopping-cart" class="icon-sm"></i>
+                    <span>Sales / POS</span>
+                </button>
+
+                <div class="nav-section-label">Inventory</div>
+                <button class="nav-item" data-route="products" title="Products">
+                    <i data-lucide="package" class="icon-sm"></i>
+                    <span>Products</span>
+                </button>
+                <button class="nav-item" data-route="categories" title="Categories">
+                    <i data-lucide="tags" class="icon-sm"></i>
+                    <span>Categories</span>
+                </button>
+                <button class="nav-item" data-route="stock" title="Stock Management">
+                    <i data-lucide="arrow-left-right" class="icon-sm"></i>
+                    <span>Stock Management</span>
+                </button>
+                <button class="nav-item" data-route="suppliers" title="Suppliers">
+                    <i data-lucide="truck" class="icon-sm"></i>
+                    <span>Suppliers</span>
+                </button>
+
+                <div class="nav-section-label">Insights &amp; Team</div>
+                <button class="nav-item admin-only hidden" data-route="staff" title="Staff Management">
+                    <i data-lucide="users" class="icon-sm"></i>
+                    <span>Staff Management</span>
+                </button>
+                <button class="nav-item" data-route="reports" title="Reports & Analytics">
+                    <i data-lucide="bar-chart-3" class="icon-sm"></i>
+                    <span>Reports &amp; Analytics</span>
+                </button>
+                <button class="nav-item" data-route="notifications" title="Notifications">
+                    <i data-lucide="bell" class="icon-sm"></i>
+                    <span>Notifications</span>
+                    <span id="sidebar-notif-badge" class="nav-badge hidden">0</span>
+                </button>
+
+                <div class="nav-section-label">Preferences</div>
+                <button class="nav-item admin-only hidden" data-route="settings" title="Settings">
+                    <i data-lucide="settings" class="icon-sm"></i>
+                    <span>Settings</span>
+                </button>
+                <button class="nav-item" data-route="profile" title="My Profile">
+                    <i data-lucide="user-circle" class="icon-sm"></i>
+                    <span>My Profile</span>
+                </button>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="sidebar-user-card" id="sidebar-user-card" title="My Profile">
+                    <div class="avatar-circle" id="sidebar-user-avatar">A</div>
+                    <div class="sidebar-user-info">
+                        <div class="sidebar-user-name" id="sidebar-user-name">User</div>
+                        <div class="sidebar-user-role" id="sidebar-user-role">ADMIN</div>
+                    </div>
+                </div>
+                <button id="logout-btn" class="nav-item nav-danger" title="Logout">
+                    <i data-lucide="log-out" class="icon-sm"></i>
+                    <span>Logout</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content Wrapper -->
+        <div class="main-wrapper">
+            <header class="topbar">
+                <div class="topbar-left">
+                    <button id="mobile-menu-btn" class="mobile-menu-btn" aria-label="Open menu">
+                        <i data-lucide="menu" class="icon-md"></i>
+                    </button>
+                    <div>
+                        <h1 class="page-title" id="topbar-title">Dashboard</h1>
+                        <p class="page-subtitle" id="topbar-subtitle">Real-time retail inventory &amp; sales overview</p>
+                    </div>
+                </div>
+
+                <div class="topbar-right">
+                    <button class="btn btn-primary btn-sm" id="topbar-pos-btn">
+                        <i data-lucide="plus" class="icon-xs"></i>
+                        <span>New Sale</span>
+                    </button>
+
+                    <div class="notif-wrapper">
+                        <button id="notif-bell-btn" class="icon-btn" aria-label="Notifications">
+                            <i data-lucide="bell" class="icon-sm"></i>
+                            <span id="topbar-notif-dot" class="notif-dot hidden">0</span>
+                        </button>
+                        <div id="notif-dropdown" class="notif-dropdown hidden">
+                            <div class="notif-header">
+                                <strong style="font-size:0.92rem;">Notifications</strong>
+                                <button id="dropdown-mark-all" class="btn btn-ghost btn-sm" style="padding:4px 9px;">Mark all read</button>
+                            </div>
+                            <div id="notif-dropdown-list" class="notif-list"></div>
+                            <div style="padding:10px;text-align:center;border-top:1px solid var(--border-light);">
+                                <button id="dropdown-view-all" class="btn btn-ghost btn-sm btn-block">View All Notifications</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="user-chip" id="user-chip" title="My Profile">
+                        <div class="avatar-circle" id="user-avatar">A</div>
+                        <div class="user-chip-info">
+                            <span class="user-chip-name" id="user-chip-name">User</span>
+                            <span class="user-chip-role" id="user-chip-role">Role</span>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="main-content" id="page-content"></main>
+        </div>
+    </div>
+
+    <div id="modal-root"></div>
+    <div id="toast-container" class="toast-container"></div>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/app.js"></script>
+    <script src="/js/products.js"></script>
+    <script src="/js/sales.js"></script>
+    <script src="/js/admin.js"></script>
+</body>
+</html>
