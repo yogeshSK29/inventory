@@ -46,7 +46,7 @@ public class ProductService {
         };
         Sort sort = "asc".equalsIgnoreCase(sortDir) ? Sort.by(validSort).ascending() : Sort.by(validSort).descending();
         Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), sort);
-        String q = (search != null && !search.isBlank()) ? search.trim() : null;
+        String q = (search != null) ? search.trim() : "";
         return productRepository.findFiltered(q, categoryId, pageable).map(ProductService::toResponse);
     }
 

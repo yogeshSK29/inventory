@@ -14,6 +14,7 @@ Stockify.state = {
 Stockify.api = {
     async request(url, options = {}) {
         const config = {
+            credentials: 'same-origin',
             headers: { ...(options.headers || {}) },
             ...options
         };

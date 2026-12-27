@@ -109,7 +109,7 @@
         document.addEventListener('DOMContentLoaded', () => {
             if (window.lucide) lucide.createIcons();
 
-            fetch('/api/auth/me').then(res => {
+            fetch('/api/auth/me', { credentials: 'same-origin' }).then(res => {
                 if (res.ok) window.location.replace('/index.html');
             }).catch(() => {});
 
@@ -148,6 +148,7 @@
                 try {
                     const res = await fetch('/api/auth/login', {
                         method: 'POST',
+                        credentials: 'same-origin',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ username, password })
                     });
