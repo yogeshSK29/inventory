@@ -16,8 +16,8 @@ Stockify.pages.products = async function (container) {
 
     try {
         const [cats, sups] = await Promise.all([
-            Stockify.api.get('/api/categories'),
-            Stockify.api.get('/api/suppliers')
+            Stockify.api.getCached('/api/categories', 30000),
+            Stockify.api.getCached('/api/suppliers', 30000)
         ]);
         state.categories = cats;
         state.suppliers = sups;
@@ -569,8 +569,8 @@ Stockify.pages.stock = async function (container) {
     let products = [], suppliers = [];
     try {
         [products, suppliers] = await Promise.all([
-            Stockify.api.get('/api/products/all'),
-            Stockify.api.get('/api/suppliers')
+            Stockify.api.getCached('/api/products/all', 15000),
+            Stockify.api.getCached('/api/suppliers', 30000)
         ]);
     } catch {}
 

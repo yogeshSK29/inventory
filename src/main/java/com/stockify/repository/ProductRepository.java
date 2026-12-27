@@ -65,4 +65,21 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Query("SELECT p FROM Product p JOIN FETCH p.category LEFT JOIN FETCH p.supplier " +
            "WHERE p.availableQuantity <= 0 ORDER BY p.name ASC")
     List<Product> findOutOfStockProducts();
+
+    @Query("SELECT p FROM Product p JOIN FETCH p.category LEFT JOIN FETCH p.supplier " +
+           "WHERE p.availableQuantity <= p.minStockLevel ORDER BY p.availableQuantity ASC, p.name ASC")
+    List<Product> findAllStockAlertProducts();
+
+    @Query("SELECT COUNT(p), COALESCE(SUM(p.availableQuantity), 0), " +
+           "COALESCE(SUM(p.availableQuantity * p.purchasePrice), 0), " +
+           "COALESCE(SUM(CASE WHEN p.availableQuantity > 0 AND p.availableQuantity <= p.minStockLevel THEN 1 ELSE 0 END), 0), " +
+           "COALESCE(SUM(CASE WHEN p.availableQuantity <= 0 THEN 1 ELSE 0 END), 0) " +
+           "FROM Product p")
+    List<Object[]> getDashboardProductMetrics();
+
+    @Query("SELECT p.category.id, COUNT(p) FROM Product p GROUP BY p.category.id")
+    List<Object[]> countProductsGroupedByCategory();
+
+    @Query("SELECT p.supplier.id, COUNT(p) FROM Product p WHERE p.supplier IS NOT NULL GROUP BY p.supplier.id")
+    List<Object[]> countProductsGroupedBySupplier();
 }

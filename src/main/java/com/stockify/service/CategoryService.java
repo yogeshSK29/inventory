@@ -30,7 +30,15 @@ public class CategoryService {
         List<Category> categories = (search != null && !search.isBlank())
                 ? categoryRepository.findByNameContainingIgnoreCaseOrderByNameAsc(search.trim())
                 : categoryRepository.findAllByOrderByNameAsc();
-        return categories.stream().map(this::toResponse).toList();
+        java.util.Map<Long, Long> counts = new java.util.HashMap<>();
+        for (Object[] row : productRepository.countProductsGroupedByCategory()) {
+            counts.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+        }
+        return categories.stream()
+                .map(c -> new CategoryResponse(
+                        c.getId(), c.getName(), c.getDescription(),
+                        counts.getOrDefault(c.getId(), 0L), c.getCreatedAt()))
+                .toList();
     }
 
     public CategoryResponse getById(Long id) {

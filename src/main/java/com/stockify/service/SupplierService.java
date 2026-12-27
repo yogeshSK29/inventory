@@ -28,7 +28,16 @@ public class SupplierService {
         List<Supplier> suppliers = (search != null && !search.isBlank())
                 ? supplierRepository.searchSuppliers(search.trim())
                 : supplierRepository.findAllByOrderBySupplierNameAsc();
-        return suppliers.stream().map(this::toResponse).toList();
+        java.util.Map<Long, Long> counts = new java.util.HashMap<>();
+        for (Object[] row : productRepository.countProductsGroupedBySupplier()) {
+            counts.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+        }
+        return suppliers.stream()
+                .map(s -> new SupplierResponse(
+                        s.getId(), s.getSupplierCode(), s.getSupplierName(), s.getContactNumber(),
+                        s.getEmail(), s.getAddress(), s.getCompanyName(), s.getNotes(),
+                        counts.getOrDefault(s.getId(), 0L), s.getCreatedAt()))
+                .toList();
     }
 
     public SupplierResponse getById(Long id) {

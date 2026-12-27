@@ -12,7 +12,25 @@ Stockify.state = {
 };
 
 Stockify.api = {
+    _cache: new Map(),
+    _redirectingToLogin: false,
+    invalidateCache() {
+        this._cache.clear();
+    },
+    async getCached(url, ttlMs = 30000) {
+        const hit = this._cache.get(url);
+        if (hit && (Date.now() - hit.ts) < ttlMs) {
+            return hit.data;
+        }
+        const data = await this.get(url);
+        this._cache.set(url, { data, ts: Date.now() });
+        return data;
+    },
     async request(url, options = {}) {
+        const method = (options.method || 'GET').toUpperCase();
+        if (method !== 'GET') {
+            this.invalidateCache();
+        }
         const config = {
             credentials: 'same-origin',
             headers: { ...(options.headers || {}) },
@@ -23,8 +41,13 @@ Stockify.api = {
         }
         const res = await fetch(url, config);
         if (res.status === 401) {
-            window.location.replace('/login.html');
-            throw new Error('Session expired. Redirecting to login...');
+            if (!this._redirectingToLogin) {
+                this._redirectingToLogin = true;
+                window.location.replace('/login.html');
+            }
+            const err = new Error('Session expired. Redirecting to login...');
+            err.status = 401;
+            throw err;
         }
         let data = null;
         const text = await res.text();
@@ -36,7 +59,9 @@ Stockify.api = {
                 ? `Server error (${res.status}): Backend service is unavailable. Please try again shortly.`
                 : `Request failed (${res.status})`;
             const msg = (data && data.message) ? data.message : fallbackMsg;
-            throw new Error(msg);
+            const err = new Error(msg);
+            err.status = res.status;
+            throw err;
         }
         return data !== null ? data : text;
     },

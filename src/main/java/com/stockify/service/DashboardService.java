@@ -34,23 +34,36 @@ public class DashboardService {
 
     @Transactional(readOnly = true)
     public DashboardSummaryResponse getSummary() {
-        long totalProducts = productRepository.count();
-        Long totalQty = productRepository.sumTotalStockQuantity();
-        BigDecimal inventoryValue = productRepository.sumTotalInventoryCostValue();
-        long lowStockCount = productRepository.countLowStockProducts();
-        long outOfStockCount = productRepository.countOutOfStockProducts();
+        long totalProducts = 0L;
+        long totalQty = 0L;
+        BigDecimal inventoryValue = BigDecimal.ZERO;
+        long lowStockCount = 0L;
+        long outOfStockCount = 0L;
+
+        List<Object[]> metricRows = productRepository.getDashboardProductMetrics();
+        if (!metricRows.isEmpty()) {
+            Object[] m = metricRows.get(0);
+            totalProducts = m[0] != null ? ((Number) m[0]).longValue() : 0L;
+            totalQty = m[1] != null ? ((Number) m[1]).longValue() : 0L;
+            if (m[2] instanceof BigDecimal bd) {
+                inventoryValue = bd;
+            } else if (m[2] instanceof Number num) {
+                inventoryValue = BigDecimal.valueOf(num.doubleValue());
+            }
+            lowStockCount = m[3] != null ? ((Number) m[3]).longValue() : 0L;
+            outOfStockCount = m[4] != null ? ((Number) m[4]).longValue() : 0L;
+        }
 
         LocalDate today = LocalDate.now();
-        LocalDateTime todayStart = today.atStartOfDay();
         LocalDateTime todayEnd = today.atTime(LocalTime.MAX);
-        BigDecimal todaysSales = saleRepository.sumSalesTotalBetween(todayStart, todayEnd);
-        Long todaysSalesCount = saleRepository.countSalesBetween(todayStart, todayEnd);
-
-        // Last 7 days sales overview
         LocalDate weekAgo = today.minusDays(6);
+
+        // Single query for last 7 days sales; compute today's metrics in-memory (saves 2 DB round-trips)
         List<Sale> recentSalesForChart = saleRepository.findBySaleDateBetweenOrderBySaleDateDesc(
                 weekAgo.atStartOfDay(), todayEnd);
 
+        BigDecimal todaysSales = BigDecimal.ZERO;
+        long todaysSalesCount = 0L;
         Map<LocalDate, BigDecimal> dailyMap = new LinkedHashMap<>();
         for (int i = 0; i < 7; i++) {
             dailyMap.put(weekAgo.plusDays(i), BigDecimal.ZERO);
@@ -58,6 +71,10 @@ public class DashboardService {
         for (Sale s : recentSalesForChart) {
             LocalDate d = s.getSaleDate().toLocalDate();
             dailyMap.computeIfPresent(d, (k, v) -> v.add(s.getTotalAmount()));
+            if (d.equals(today)) {
+                todaysSales = todaysSales.add(s.getTotalAmount());
+                todaysSalesCount++;
+            }
         }
 
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd MMM");
@@ -81,22 +98,22 @@ public class DashboardService {
                 .map(ProductService::toResponse)
                 .toList();
 
-        List<SaleResponse> recentTransactions = saleRepository.findAllOrderBySaleDateDesc()
-                .stream()
-                .limit(6)
-                .map(SaleService::toSummaryResponse)
-                .toList();
+        List<SaleResponse> recentTransactions = recentSalesForChart.size() >= 6
+                ? recentSalesForChart.stream().limit(6).map(SaleService::toSummaryResponse).toList()
+                : saleRepository.findAllOrderBySaleDateDesc().stream().limit(6).map(SaleService::toSummaryResponse).toList();
 
-        List<ProductResponse> lowStockAlerts = new ArrayList<>();
-        productRepository.findOutOfStockProducts().stream().limit(5).map(ProductService::toResponse).forEach(lowStockAlerts::add);
-        productRepository.findLowStockProducts().stream().limit(8).map(ProductService::toResponse).forEach(lowStockAlerts::add);
+        List<ProductResponse> lowStockAlerts = productRepository.findAllStockAlertProducts()
+                .stream()
+                .limit(12)
+                .map(ProductService::toResponse)
+                .toList();
 
         return new DashboardSummaryResponse(
                 totalProducts,
-                totalQty != null ? totalQty : 0L,
-                inventoryValue != null ? inventoryValue : BigDecimal.ZERO,
-                todaysSales != null ? todaysSales : BigDecimal.ZERO,
-                todaysSalesCount != null ? todaysSalesCount : 0L,
+                totalQty,
+                inventoryValue,
+                todaysSales,
+                todaysSalesCount,
                 lowStockCount,
                 outOfStockCount,
                 salesOverview,

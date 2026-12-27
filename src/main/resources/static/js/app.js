@@ -17,19 +17,33 @@ Stockify.routeMeta = {
 
 document.addEventListener('DOMContentLoaded', async () => {
     try {
-        const user = await Stockify.api.get('/api/auth/me');
+        const [user, settings] = await Promise.all([
+            Stockify.api.get('/api/auth/me'),
+            Stockify.api.getCached('/api/settings', 60000).catch(() => null)
+        ]);
         Stockify.state.user = user;
-        try {
-            Stockify.state.settings = await Stockify.api.get('/api/settings');
-        } catch (e) { /* fallback defaults */ }
+        if (settings) Stockify.state.settings = settings;
 
         initShell();
-        await refreshNotificationsBadge();
+        refreshNotificationsBadge(); // non-blocking background fetch
 
         const initialRoute = (window.location.hash || '#dashboard').replace('#', '');
         navigateTo(initialRoute || 'dashboard');
     } catch (err) {
-        window.location.replace('/login.html');
+        if (err && err.status === 401) {
+            window.location.replace('/login.html');
+            return;
+        }
+        const loader = document.getElementById('app-loader');
+        if (loader) {
+            loader.innerHTML = `
+                <div class="card" style="max-width:420px;text-align:center;">
+                    <h3 style="margin-bottom:8px;">Unable to load Stockify</h3>
+                    <p style="color:var(--text-secondary);font-size:0.9rem;margin-bottom:16px;">${Stockify.ui.escapeHtml(err.message || 'Temporary server error.')}</p>
+                    <button class="btn btn-primary" onclick="window.location.reload()">Retry</button>
+                </div>
+            `;
+        }
     }
 });
 
@@ -266,7 +280,7 @@ Stockify.pages.dashboard = async function (container) {
     try {
         const [d, categories] = await Promise.all([
             Stockify.api.get('/api/dashboard'),
-            Stockify.api.get('/api/categories').catch(() => [])
+            Stockify.api.getCached('/api/categories', 30000).catch(() => [])
         ]);
         const isAdmin = Stockify.ui.isAdmin();
         const user = Stockify.state.user || { fullName: 'Admin' };

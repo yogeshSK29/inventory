@@ -12,8 +12,8 @@ Stockify.pages.pos = async function (container) {
 
     try {
         [products, categories] = await Promise.all([
-            Stockify.api.get('/api/products/all'),
-            Stockify.api.get('/api/categories')
+            Stockify.api.getCached('/api/products/all', 15000),
+            Stockify.api.getCached('/api/categories', 30000)
         ]);
     } catch {}
 

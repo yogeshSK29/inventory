@@ -34,20 +34,23 @@ public class DataInitializer implements ApplicationRunner {
     private final ProductRepository productRepository;
     private final PasswordEncoder passwordEncoder;
 
-    @Value("${stockify.init.admin.username}")
+    @Value("${stockify.init.admin.username:admin}")
     private String adminUsername;
 
-    @Value("${stockify.init.admin.password}")
+    @Value("${stockify.init.admin.password:}")
     private String adminPassword;
 
-    @Value("${stockify.init.admin.email}")
+    @Value("${stockify.init.admin.email:admin@stockify.local}")
     private String adminEmail;
 
-    @Value("${stockify.init.admin.full-name}")
+    @Value("${stockify.init.admin.full-name:System Administrator}")
     private String adminFullName;
 
     @Value("${stockify.init.seed-sample-data:true}")
     private boolean seedSampleData;
+
+    @Value("${stockify.init.seed-demo-if-empty:true}")
+    private boolean seedDemoIfEmpty;
 
     @Value("${stockify.init.admin.reset:false}")
     private boolean resetAdminOnStartup;
@@ -78,16 +81,17 @@ public class DataInitializer implements ApplicationRunner {
                 log.info("Initialized default application settings.");
             }
         } catch (Exception ex) {
-            log.warn("Skipped default settings initialization (may already exist): {}", ex.getMessage());
+            log.warn("Skipped default settings initialization: {}", ex.getMessage());
         }
 
         try {
             initializeOrSyncAdmin();
         } catch (Exception ex) {
-            log.warn("Skipped admin initialization (may already exist from concurrent startup): {}", ex.getMessage());
+            log.warn("Skipped admin initialization: {}", ex.getMessage());
         }
 
-        if (seedSampleData) {
+        // Seed demo categories & products strictly once when catalog is completely empty
+        if (seedSampleData || (seedDemoIfEmpty && categoryRepository.count() == 0 && productRepository.count() == 0)) {
             try {
                 seedDemoCategoriesAndProducts();
             } catch (Exception ex) {
@@ -97,19 +101,16 @@ public class DataInitializer implements ApplicationRunner {
     }
 
     private void initializeOrSyncAdmin() {
-        if (adminUsername == null || adminUsername.isBlank()) {
-            return;
-        }
-        String trimmedUsername = adminUsername.trim();
+        String safeUsername = sanitizeAdminUsername(adminUsername, adminPassword);
         String trimmedEmail = (adminEmail != null && !adminEmail.isBlank())
                 ? adminEmail.trim() : "admin@stockify.local";
         String trimmedFullName = (adminFullName != null && !adminFullName.isBlank())
                 ? adminFullName.trim() : "System Administrator";
 
-        Optional<User> existing = userRepository.findByUsernameIgnoreCase(trimmedUsername)
+        Optional<User> existing = userRepository.findByUsernameIgnoreCase(safeUsername)
                 .or(() -> userRepository.findByEmailIgnoreCase(trimmedEmail));
 
-        if (existing.isEmpty() && resetAdminOnStartup) {
+        if (existing.isEmpty()) {
             List<User> admins = userRepository.findByRoleOrderByCreatedAtDesc(Role.ADMIN);
             if (!admins.isEmpty()) {
                 existing = Optional.of(admins.get(0));
@@ -122,7 +123,7 @@ public class DataInitializer implements ApplicationRunner {
                 return;
             }
             User admin = new User();
-            admin.setUsername(trimmedUsername);
+            admin.setUsername(safeUsername);
             admin.setFullName(trimmedFullName);
             admin.setEmail(trimmedEmail);
             admin.setPasswordHash(passwordEncoder.encode(adminPassword));
@@ -130,21 +131,53 @@ public class DataInitializer implements ApplicationRunner {
             admin.setActive(true);
             userRepository.save(admin);
             log.info("Initialized default admin account.");
-        } else if (resetAdminOnStartup) {
+            return;
+        }
+
+        User admin = existing.get();
+        boolean modified = false;
+
+        // Security guard: if the stored username accidentally equals the user's password
+        // (or contains password-like '%' characters when it shouldn't), repair it to 'admin'
+        if (passwordEncoder.matches(admin.getUsername(), admin.getPasswordHash())
+                || (adminPassword != null && !adminPassword.isBlank() && admin.getUsername().equals(adminPassword))) {
+            if (userRepository.findByUsernameIgnoreCase("admin").isEmpty() || "admin".equalsIgnoreCase(admin.getUsername())) {
+                admin.setUsername("admin");
+                modified = true;
+                log.info("Repaired administrator username so it does not match the password.");
+            }
+        }
+
+        if (resetAdminOnStartup) {
             if (adminPassword == null || adminPassword.isBlank()) {
                 log.warn("STOCKIFY_ADMIN_RESET is enabled, but STOCKIFY_ADMIN_PASSWORD is empty; skipping admin reset.");
-                return;
+            } else {
+                admin.setUsername(safeUsername);
+                admin.setEmail(trimmedEmail);
+                admin.setFullName(trimmedFullName);
+                admin.setPasswordHash(passwordEncoder.encode(adminPassword));
+                admin.setRole(Role.ADMIN);
+                admin.setActive(true);
+                modified = true;
+                log.info("Synchronized existing admin account credentials from environment configuration.");
             }
-            User admin = existing.get();
-            admin.setUsername(trimmedUsername);
-            admin.setEmail(trimmedEmail);
-            admin.setFullName(trimmedFullName);
-            admin.setPasswordHash(passwordEncoder.encode(adminPassword));
-            admin.setRole(Role.ADMIN);
-            admin.setActive(true);
-            userRepository.save(admin);
-            log.info("Synchronized existing admin account credentials from environment configuration.");
         }
+
+        if (modified) {
+            userRepository.save(admin);
+        }
+    }
+
+    private String sanitizeAdminUsername(String rawUsername, String rawPassword) {
+        if (rawUsername == null || rawUsername.isBlank()) {
+            return "admin";
+        }
+        String trimmed = rawUsername.trim();
+        // Never allow the configured password to be saved as the username
+        if (rawPassword != null && !rawPassword.isBlank() && trimmed.equals(rawPassword)) {
+            return "admin";
+        }
+        return trimmed;
     }
 
     private void seedDemoCategoriesAndProducts() {
@@ -167,19 +200,29 @@ public class DataInitializer implements ApplicationRunner {
             categoryMap.put(entry.getKey(), category);
         }
 
-        seedProduct("Wireless Mouse", "ELC-WM-001", categoryMap.get("Electronics"), "350.00", "499.00", 25, 5);
-        seedProduct("USB Keyboard", "ELC-KB-002", categoryMap.get("Electronics"), "450.00", "699.00", 3, 5);
-        seedProduct("Bluetooth Speaker", "ELC-BS-003", categoryMap.get("Electronics"), "800.00", "1199.00", 15, 5);
-        seedProduct("Notebook", "STN-NB-004", categoryMap.get("Stationery"), "35.00", "50.00", 100, 20);
-        seedProduct("Ball Pen Pack", "STN-BP-005", categoryMap.get("Stationery"), "40.00", "60.00", 50, 10);
-        seedProduct("College Bag", "ACC-CB-006", categoryMap.get("Accessories"), "450.00", "699.00", 12, 5);
-        seedProduct("Water Bottle", "ACC-WB-007", categoryMap.get("Accessories"), "120.00", "199.00", 2, 5);
-        seedProduct("Rice 5kg", "GRC-RC-008", categoryMap.get("Groceries"), "250.00", "320.00", 30, 10);
-        seedProduct("Sugar 1kg", "GRC-SG-009", categoryMap.get("Groceries"), "40.00", "50.00", 40, 10);
-        seedProduct("Cotton T-Shirt", "CLT-TS-010", categoryMap.get("Clothing"), "200.00", "299.00", 18, 5);
+        seedProduct("Wireless Mouse", "ELC-WM-001", categoryMap.get("Electronics"),
+                "Ergonomic 2.4GHz optical wireless mouse with silent clicks", "350.00", "499.00", 25, 5);
+        seedProduct("USB Keyboard", "ELC-KB-002", categoryMap.get("Electronics"),
+                "Full-size spill-resistant wired USB keyboard for office use", "450.00", "699.00", 3, 5);
+        seedProduct("Bluetooth Speaker", "ELC-BS-003", categoryMap.get("Electronics"),
+                "Portable Bluetooth 5.0 speaker with 10-hour battery backup", "800.00", "1199.00", 15, 5);
+        seedProduct("Notebook", "STN-NB-004", categoryMap.get("Stationery"),
+                "A4 ruled spiral notebook, 200 pages premium 70 GSM paper", "35.00", "50.00", 100, 20);
+        seedProduct("Ball Pen Pack", "STN-BP-005", categoryMap.get("Stationery"),
+                "Pack of 10 smooth-flow blue ink ballpoint pens", "40.00", "60.00", 50, 10);
+        seedProduct("College Bag", "ACC-CB-006", categoryMap.get("Accessories"),
+                "Water-resistant 30L backpack with padded laptop compartment", "450.00", "699.00", 12, 5);
+        seedProduct("Water Bottle", "ACC-WB-007", categoryMap.get("Accessories"),
+                "1-litre BPA-free insulated stainless steel water bottle", "120.00", "199.00", 2, 5);
+        seedProduct("Rice 5kg", "GRC-RC-008", categoryMap.get("Groceries"),
+                "Premium aged basmati rice, 5kg family pack", "250.00", "320.00", 30, 10);
+        seedProduct("Sugar 1kg", "GRC-SG-009", categoryMap.get("Groceries"),
+                "Refined crystal white sugar, 1kg hygienically packed", "40.00", "50.00", 40, 10);
+        seedProduct("Cotton T-Shirt", "CLT-TS-010", categoryMap.get("Clothing"),
+                "100% combed cotton crew-neck casual t-shirt", "200.00", "299.00", 18, 5);
     }
 
-    private void seedProduct(String name, String sku, Category category,
+    private void seedProduct(String name, String sku, Category category, String description,
                              String purchasePrice, String sellingPrice,
                              int quantity, int minStockLevel) {
         if (productRepository.existsBySkuIgnoreCase(sku)) {
@@ -189,6 +232,7 @@ public class DataInitializer implements ApplicationRunner {
         product.setName(name);
         product.setSku(sku);
         product.setCategory(category);
+        product.setDescription(description);
         product.setPurchasePrice(new BigDecimal(purchasePrice));
         product.setSellingPrice(new BigDecimal(sellingPrice));
         product.setAvailableQuantity(quantity);
